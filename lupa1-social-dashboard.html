@@ -38,6 +38,16 @@
   .stat-value{font-size:28px; font-weight:700;}
   .stat-sub{font-size:13px; color:var(--muted); margin-top:4px;}
   .card{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:24px;}
+  .lanc{background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--gold); border-radius:12px; padding:16px 20px; margin-bottom:24px;}
+  .lanc-row{display:flex; gap:28px; flex-wrap:wrap; align-items:flex-end;}
+  .lanc-item .stat-label{margin-bottom:4px;}
+  .lanc-val{font-family:'Oswald',sans-serif; font-size:24px; font-weight:600; line-height:1.15;}
+  .lanc-sub{font-size:12px; opacity:.7; margin-top:2px;}
+  .lanc-gap{color:var(--gold);}
+  .lanc-gap.alerta{color:var(--red);}
+  .lanc-hist{margin-top:12px; padding-top:10px; border-top:1px solid var(--border); font-size:12.5px; opacity:.85; line-height:1.9;}
+  .lanc-hist span.d{font-weight:600;}
+  .lanc-hist span.i{opacity:.75; margin:0 6px;}
   .card-title{font-size:16px; font-weight:600; margin-bottom:16px;}
   table{width:100%; border-collapse:collapse; font-size:13px;}
   th{padding:10px 16px; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); text-align:left; background:var(--surface2);}
@@ -143,7 +153,7 @@
       <span class="dot" id="statusDot"></span>
       <span class="brand disp">LUPA1 · MONITORAMENTO</span>
     </div>
-    <div class="ts mono"><span id="lastUpdate">Conectando ao banco de dados…</span> · versão 06/11/26 (correção alcance sem dado)</div>
+    <div class="ts mono"><span id="lastUpdate">Conectando ao banco de dados…</span> · versão 04/12/26 (datas dos lançamentos)</div>
     <button id="pdfBtn" class="btn-save" style="padding:6px 14px; font-size:12px;" onclick="gerarPDF()">Gerar PDF</button>
   </div>
 </header>
@@ -307,6 +317,39 @@ function overviewRows(){
   });
 }
 
+// Lançamentos: datas em que entraram dados, agrupando dias próximos (até 3 dias) como um mesmo lançamento.
+function diasEntre(a, b){ return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
+function dataLonga(key){ const [y,m,d] = key.split('-'); return `${d}/${m}/${y}`; }
+function lancamentos(){
+  const porData = {};
+  ACCOUNTS.forEach(a => sortedDates(a.id).forEach(d => { porData[d] = (porData[d] || 0) + 1; }));
+  const datas = Object.keys(porData).sort();
+  const grupos = [];
+  datas.forEach(d => {
+    const g = grupos[grupos.length - 1];
+    if (g && diasEntre(g.fim, d) <= 3) { g.fim = d; g.contas += porData[d]; }
+    else grupos.push({ inicio: d, fim: d, contas: porData[d] });
+  });
+  return grupos;
+}
+function rotuloLanc(g){ return g.inicio === g.fim ? dataLonga(g.inicio) : `${g.inicio.slice(8)} a ${dataLonga(g.fim)}`; }
+function lancamentosHtml(){
+  const gs = lancamentos();
+  if (!gs.length) return '';
+  const ult = gs[gs.length - 1], ant = gs.length > 1 ? gs[gs.length - 2] : null;
+  const intervalo = ant ? diasEntre(ant.inicio, ult.inicio) : null;
+  const desde = diasEntre(ult.fim, todayISO());
+  const hist = gs.map((g, i) => (i ? `<span class="i">→ ${diasEntre(gs[i-1].inicio, g.inicio)} dias →</span>` : '') + `<span class="d">${rotuloLanc(g)}</span>`).join('');
+  return `<div class="lanc">
+    <div class="lanc-row">
+      <div class="lanc-item"><div class="stat-label">Último lançamento</div><div class="lanc-val mono">${rotuloLanc(ult)}</div><div class="lanc-sub">${ult.contas} ${ult.contas === 1 ? 'conta' : 'contas'} · há ${desde} ${desde === 1 ? 'dia' : 'dias'}</div></div>
+      <div class="lanc-item"><div class="stat-label">Lançamento anterior</div><div class="lanc-val mono">${ant ? rotuloLanc(ant) : '—'}</div><div class="lanc-sub">${ant ? `${ant.contas} ${ant.contas === 1 ? 'conta' : 'contas'}` : 'sem lançamento anterior'}</div></div>
+      <div class="lanc-item"><div class="stat-label">Intervalo entre os dois</div><div class="lanc-val mono lanc-gap${intervalo != null && (intervalo < 28 || intervalo > 33) ? ' alerta' : ''}">${intervalo != null ? intervalo + ' dias' : '—'}</div><div class="lanc-sub">${intervalo == null ? '' : (intervalo < 28 || intervalo > 33) ? 'fora do intervalo de 1 mês' : 'dentro do intervalo de 1 mês'}</div></div>
+    </div>
+    <div class="lanc-hist">Histórico de lançamentos: ${hist}</div>
+  </div>`;
+}
+
 function overviewHtml(){
   const rows = overviewRows();
   let seguidores=0, alcance=0, tracked=0;
@@ -316,6 +359,7 @@ function overviewHtml(){
   const barData = rows.filter(r=>r.curr).sort((a,b)=>b.curr.seguidores-a.curr.seguidores);
 
   return `
+    ${lancamentosHtml()}
     <div class="stats-row">
       <div class="stat-card"><div class="stat-label">Contas monitoradas</div><div class="stat-value disp">${tracked}/${ACCOUNTS.length}</div><div class="stat-sub">com dado lançado</div></div>
       <div class="stat-card"><div class="stat-label">Seguidores (total)</div><div class="stat-value disp mono" style="color:var(--gold)">${formatNumber(seguidores)}</div></div>
