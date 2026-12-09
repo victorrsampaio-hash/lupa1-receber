@@ -53,5 +53,10 @@
   "cliente_id": "rubens-vieira",
   "cliente": "Rubens Vieira",
   "removido_em": "2026-11-12"
+ },
+ {
+  "cliente_id": "joao-madison",
+  "cliente": "João Madison",
+  "removido_em": "2026-12-09"
  }
 ]
